@@ -1,0 +1,22 @@
+{
+  "name": "callback-ledger",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A local evidence kit for out-of-order payment callbacks, retries and disputed event identities.",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/reconcile.test.mjs",
+    "demo": "node src/diagnose.mjs samples/relay.json",
+    "build": "node scripts/pack.mjs",
+    "verify": "node scripts/verify.mjs"
+  },
+  "dependencies": {
+    "@knolo/box": "0.1.3",
+    "@knolo/cli": "6.2.11",
+    "@knolo/mcp": "0.2.5"
+  }
+}

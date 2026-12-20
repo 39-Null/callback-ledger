@@ -1,0 +1,37 @@
+{
+  "sha256": "3052193abcc65fc805cf66de291e98698da6db196e012d5059c99d2cdd6713a2",
+  "stateRoot": "sha256-e67e462ef0f84c21319c40b56bb01830907cf0c95ff57c7518110d10c172d805",
+  "license": "Apache-2.0",
+  "cards": {
+    "retry": {
+      "query": "duplicate delivery",
+      "receiptId": "qr_c9469e73f9e9496a892db45a",
+      "sha256": "0059270a1ad6a80a815480ed9afc5af2e93673f4c8b0b695c6c88d7d23bef88c"
+    },
+    "collision": {
+      "query": "identity collision",
+      "receiptId": "qr_c242772833b84e6b994c8479",
+      "sha256": "bca981af54dad6f5d9d1f75fcf2ebd0634c2f551450efbe2729a0a32bd8056be"
+    },
+    "missing": {
+      "query": "orphan refund",
+      "receiptId": "qr_bce03b2a3ff344acb639ef64",
+      "sha256": "812649400f09d2118d757d57e9a3f2b2e00108828e8f4944fb3ab74ac86f0162"
+    },
+    "currency": {
+      "query": "mixed currency",
+      "receiptId": "qr_0aab643caed447e5bc9c9f64",
+      "sha256": "8c35012117947072afd23610f327cff712bbefcd74500cda52014fe2403c96c2"
+    },
+    "overdraw": {
+      "query": "overdraw partial",
+      "receiptId": "qr_cb8278f647ea48338b4c744d",
+      "sha256": "96f832cd67bfc37a8491c4551e4822d91d9ceb12635b365ca890270de4f4c4cb"
+    },
+    "post": {
+      "query": "bookable snapshot",
+      "receiptId": "qr_26c549dd33454de99f9c926c",
+      "sha256": "4915274622f9945032d92599781f7b5d92d52c4738d5fd3aa02eb72de103dc79"
+    }
+  }
+}

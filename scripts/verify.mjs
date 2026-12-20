@@ -1,0 +1,69 @@
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import {root,workspace,read,save,queries,digest} from './tools.mjs';
+import {replay} from '../src/reconcile.mjs';
+
+const {home,cli,search}=workspace();
+const folder=process.argv[2]??'evidence';
+assert.ok(['evidence','rebuild'].includes(folder));
+const source=name=>path.join(root,folder,name);
+const manifest=read(source('manifest.json'));
+const pack=source('skills.v5');
+const bytes=readFileSync(pack);
+assert.equal(digest(bytes),manifest.sha256);
+assert.equal(manifest.license,'Apache-2.0');
+assert.deepEqual(Object.keys(manifest.cards).sort(),Object.keys(queries).sort());
+cli('verify',pack);
+const config=path.join(home,'receiver.json');
+const audit=path.join(home,'audit');
+mkdirSync(audit);
+cli('mount','add','sha256:'+manifest.sha256,'--path',pack,'--policy',source('policy.json'),
+    '--config',config,'--id','skills','--agent','receiver','--audit-dir',audit);
+const live=await search(config);
+const report=replay(read(path.join(root,'samples/relay.json')));
+assert.deepEqual(Object.keys(report.ruleEvidence),Object.keys(queries).sort());
+
+for (const [id,card] of Object.entries(manifest.cards)) {
+  const file=source(id+'.receipt.json');
+  const bundle=read(file);
+  const receipt=bundle.receipt;
+  assert.equal(digest(readFileSync(file)),card.sha256);
+  assert.equal(receipt.receiptId,card.receiptId);
+  assert.equal(card.query,queries[id]);
+  assert.equal(receipt.query,card.query);
+  assert.equal(receipt.hitCount,1);
+  assert.equal(receipt.match,'all');
+  const [hit]=live[id].hits;
+  assert.equal(hit.objectId,receipt.queryResult.hits[0].objectId);
+  assert.equal(hit.stateRoot,manifest.stateRoot);
+  assert.equal(hit.resultRoot,receipt.queryResult.resultRoot);
+  const text=readFileSync(path.join(root,'skills',id,'SKILL.md'),'utf8').trim();
+  assert.ok(hit.excerpt.endsWith(text),'Different source for '+id);
+  const verified=JSON.parse(cli('receipt','verify',file,'--pack',pack));
+  const cite=JSON.parse(cli('receipt','cite',file,'--pack',pack));
+  assert.deepEqual(verified,read(source(id+'.verify.json')));
+  assert.deepEqual(cite,read(source(id+'.cite.json')));
+  assert.equal(verified.ok,true);
+  assert.equal(verified.decision,'allow');
+  assert.equal(verified.integrity,'record-and-replay');
+  assert.equal(verified.redactedCaller,true);
+  assert.equal(cite.bundleSha256,'sha256-'+card.sha256);
+  assert.equal(cite.pack.byteSha256,manifest.sha256);
+  assert.equal(cite.pack.stateRoot,manifest.stateRoot);
+  console.log('PASS',id,card.receiptId,hit.objectId);
+}
+
+// Test rejection with disposable copies. Neither changed file is published.
+const wrong=read(source('overdraw.receipt.json'));
+wrong.receipt.queryResult.hits[0].objectId=live.retry.hits[0].objectId;
+const badBundle=path.join(home,'wrong.json');
+save(badBundle,wrong);
+const badImage=path.join(home,'wrong.v5');
+const changed=Buffer.from(bytes);
+changed[changed.length-1]^=1;
+writeFileSync(badImage,changed);
+assert.throws(()=>cli('receipt','verify',badBundle,'--pack',pack));
+assert.throws(()=>cli('receipt','verify',source('overdraw.receipt.json'),'--pack',badImage));
+console.log('PASS rejected changed result and changed image');
+console.log('PASS all six rules used by the sample, retrieved through MCP and replayed');

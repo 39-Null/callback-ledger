@@ -1,0 +1,18 @@
+[
+  {"merchant":"elm","payment":"T17","event":"a","operation":"R1","kind":"refund","amount":140,"currency":"USD","parent":"C1"},
+  {"merchant":"elm","payment":"T17","event":"b","operation":"R2","kind":"refund","amount":90,"currency":"USD","parent":"C1"},
+  {"merchant":"elm","payment":"T17","event":"c","operation":"C1","kind":"capture","amount":850,"currency":"USD"},
+  {"merchant":"elm","payment":"T17","event":"c","operation":"C1","kind":"capture","amount":850,"currency":"USD"},
+  {"merchant":"elm","payment":"T17","event":"d","operation":"C1","kind":"capture","amount":850,"currency":"USD"},
+  {"merchant":"elm","payment":"T22","event":"e","operation":"C2","kind":"capture","amount":500,"currency":"USD"},
+  {"merchant":"elm","payment":"T22","event":"f","operation":"C3","kind":"capture","amount":2200,"currency":"USD"},
+  {"merchant":"elm","payment":"T22","event":"g","operation":"R1","kind":"refund","amount":130,"currency":"USD","parent":"C2"},
+  {"merchant":"elm","payment":"T22","event":"h","operation":"R2","kind":"refund","amount":290,"currency":"USD","parent":"C2"},
+  {"merchant":"elm","payment":"T22","event":"i","operation":"R3","kind":"refund","amount":250,"currency":"USD","parent":"C2"},
+  {"merchant":"elm","payment":"T29","event":"j","operation":"C1","kind":"capture","amount":1000,"currency":"USD"},
+  {"merchant":"elm","payment":"T29","event":"k","operation":"C1","kind":"capture","amount":1200,"currency":"USD"},
+  {"merchant":"elm","payment":"T37","event":"l","operation":"R1","kind":"refund","amount":55,"currency":"USD","parent":"C4"},
+  {"merchant":"elm","payment":"T47","event":"m","operation":"C5","kind":"capture","amount":300,"currency":"EUR"},
+  {"merchant":"elm","payment":"T47","event":"n","operation":"R3","kind":"refund","amount":290,"currency":"USD","parent":"C5"},
+  {"merchant":"ash","payment":"T17","event":"a","operation":"C1","kind":"capture","amount":12,"currency":"EUR"}
+]
