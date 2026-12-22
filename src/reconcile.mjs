@@ -40,6 +40,8 @@ function bucket(map,k,factory) {
   return map.get(k);
 }
 
+export {validate as validateCallback};
+
 function validate(e,i) {
   const fail = label => { throw new Error('Record '+(i+1)+' has invalid '+label); };
   if (!e || typeof e!=='object' || Array.isArray(e)) fail('shape');

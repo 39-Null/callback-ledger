@@ -46,11 +46,11 @@ export function compareCuts(batch,from,to) {
 // the receipt lookup. Full MCP replay remains the job of npm run verify.
 const directory=new URL('../evidence/',import.meta.url);
 const read=name=>readFileSync(new URL(name,directory));
-export function withReceipts(report,load=read) {
+export function ruleReferences(names,load=read) {
   const manifest=JSON.parse(load('manifest.json'));
   const dig=buf=>createHash('sha256').update(buf).digest('hex');
   if (dig(load('skills.v5'))!==manifest.sha256) throw new Error('Pack digest mismatch');
-  const rules=new Set(report.changes.flatMap(c=>[...(c.before?.rules??[]),...c.after.rules]));
+  const rules=new Set(names);
   const references={};
   for (const rule of [...rules].sort()) {
     if (!['missing','currency','post','retry','collision','overdraw'].includes(rule))
@@ -67,7 +67,12 @@ export function withReceipts(report,load=read) {
     references[rule]={path:'evidence/'+path,query:card.query,receiptId:card.receiptId,
                       sha256:card.sha256};
   }
-  return {...report,pack:{sha256:manifest.sha256,stateRoot:manifest.stateRoot},references};
+  return {pack:{sha256:manifest.sha256,stateRoot:manifest.stateRoot},references};
+}
+
+export function withReceipts(report,load=read) {
+  const names=report.changes.flatMap(c=>[...(c.before?.rules??[]),...c.after.rules]);
+  return {...report,...ruleReferences(names,load)};
 }
 
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {

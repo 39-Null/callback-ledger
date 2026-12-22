@@ -9,7 +9,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test test/reconcile.test.mjs",
+    "test": "node --test test/reconcile.test.mjs test/timeline.test.mjs",
     "demo": "node src/diagnose.mjs samples/relay.json",
     "build": "node scripts/pack.mjs",
     "verify": "node scripts/verify.mjs"

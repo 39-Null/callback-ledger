@@ -41,6 +41,36 @@ Both numbers count deliveries from the start of the same ordered batch. To compa
 
 The report omits individual callback payloads. It still contains merchant IDs, payment IDs and amounts. Keep it local. Before emitting JSON the command checks the pack digest and cross-checks the referenced bundles and citations against the local manifest. Use the published pin below and run the full verifier for independent replay.
 
+## Find a gap that a comparison misses
+
+Suppose the net amount at the end of a shift is unchanged. Was the payment continuously ready? Try the five synthetic deliveries in [gap.json](samples/gap.json).
+
+```sh
+node src/changes.mjs samples/gap.json 1 3
+node src/timeline.mjs samples/gap.json oak/T80
+```
+
+The first command reports no change. At cuts 1 and 3 the payment is READY for 900 minor units. The timeline reconstructs what happened in between.
+
+| After delivery | Status | Applicable rules | What changed |
+| --- | --- | --- | --- |
+| 1 | READY | post | The first capture arrived |
+| 2 | PENDING | missing | A refund arrived before its own capture |
+| 3 | READY | post | The second capture offset that refund |
+| 4 | READY | post, retry | The provider repeated the second capture under a new event ID |
+| 5 | HOLD | collision | A different payment reused the new event ID |
+
+A window covers all prefix lengths from `from` through `through`, inclusive. The first window starts when the selected payment appears. Windows split on changes in status or the set of rules. Amount-only changes stay in the same window. Use the snapshot tool to inspect exact amounts at a chosen cut.
+
+The timeline scans the batch once. It indexes the selected payment's operations and watches event IDs across that merchant, including IDs first seen on another payment. It still validates every record after a hold. The report contains arrival positions and rule references but omits the input IDs, currencies and amounts. Positions can still reveal activity patterns. Keep reports local. No callback enters the knowledge pack.
+
+For an agent investigating this example, use the fixed query in `references.missing` to retrieve the [missing capture rule](skills/missing/SKILL.md). At delivery 5 switch to `references.collision`. The commands below replay the underlying evidence independent of the timeline. A receipt verifies retrieval of the rule. The conclusions about the five deliveries come from the local replay.
+
+```sh
+node node_modules/@knolo/cli/bin/knolo.mjs receipt verify evidence/missing.receipt.json --pack evidence/skills.v5
+node node_modules/@knolo/cli/bin/knolo.mjs receipt cite evidence/collision.receipt.json --pack evidence/skills.v5
+```
+
 ## Verify the knowledge pack
 
 Install the locked CLI, Box and MCP dependencies once. No account, model, API key or hosted service is needed. The verification runs offline after installation.

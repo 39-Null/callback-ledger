@@ -3,6 +3,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import {root,workspace,read,save,queries,digest} from './tools.mjs';
 import {replay} from '../src/reconcile.mjs';
+import {explainTimeline} from '../src/timeline.mjs';
 
 const {home,cli,search}=workspace();
 const folder=process.argv[2]??'evidence';
@@ -24,7 +25,19 @@ const live=await search(config);
 const report=replay(read(path.join(root,'samples/relay.json')));
 assert.deepEqual(Object.keys(report.ruleEvidence),Object.keys(queries).sort());
 
+// Use the selected image and its receipts, including when replaying a new build.
+const trail=explainTimeline(read(path.join(root,'samples/gap.json')), 'oak', 'T80',
+                            name=>readFileSync(source(name)));
+assert.deepEqual(trail.windows.map(w=>[w.from,w.status]), [
+  [1,'READY'],[2,'PENDING'],[3,'READY'],[4,'READY'],[5,'HOLD']
+]);
+assert.deepEqual(Object.keys(trail.references),['collision','missing','post','retry']);
+
 for (const [id,card] of Object.entries(manifest.cards)) {
+  if (trail.references[id]) {
+    assert.equal(trail.references[id].receiptId,card.receiptId);
+    assert.equal(trail.references[id].query,queries[id]);
+  }
   const file=source(id+'.receipt.json');
   const bundle=read(file);
   const receipt=bundle.receipt;

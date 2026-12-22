@@ -1,0 +1,7 @@
+[
+  {"merchant":"oak","payment":"T80","event":"a","operation":"C1","kind":"capture","amount":900,"currency":"EUR"},
+  {"merchant":"oak","payment":"T80","event":"b","operation":"R2","kind":"refund","parent":"C2","amount":57,"currency":"EUR"},
+  {"merchant":"oak","payment":"T80","event":"c","operation":"C2","kind":"capture","amount":57,"currency":"EUR"},
+  {"merchant":"oak","payment":"T80","event":"d","operation":"C2","kind":"capture","amount":57,"currency":"EUR"},
+  {"merchant":"oak","payment":"T91","event":"d","operation":"C3","kind":"capture","amount":60,"currency":"EUR"}
+]
