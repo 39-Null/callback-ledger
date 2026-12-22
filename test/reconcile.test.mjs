@@ -24,6 +24,58 @@ test('sample gives two independent totals and withholds four payments',()=>{
   assert.deepEqual(r.payments.map(p=>p.status),['READY','READY','HOLD','HOLD','PENDING','HOLD']);
   assert.deepEqual(Object.keys(r.ruleEvidence),['collision','currency','missing','overdraw','post','retry']);
 });
+test('duplicate financial fields are refused even if the values agree',()=>{
+  const raw=JSON.stringify(capture);
+  for (const name of Object.keys(capture)) {
+    const extra=JSON.stringify(name)+':'+JSON.stringify(capture[name]);
+    assert.throws(()=>parseInput('['+raw+','+raw.slice(0,-1)+','+extra+'}]'),/Duplicate field/);
+  }
+  assert.throws(()=>parseInput('[{"amount":101,"amount":102}]'),/Duplicate field/);
+  assert.throws(()=>parseInput('[{"amount":101,"\\u0061mount" : 102}]'),/Duplicate field/);
+  assert.throws(()=>parseInput('[{"event":"A","event":"B"}]'),/Duplicate field/);
+});
+test('field names are scoped to their own object and string data stays opaque',()=>{
+  const tricky=[{event:'{"event":1}',payment:'"x":',other:{event:'}}{'}},{event:'b'}];
+  assert.deepEqual(parseInput(JSON.stringify(tricky)),tricky);
+  assert.deepEqual(parseInput(JSON.stringify([capture,capture])),[capture,capture]);
+  assert.throws(()=>parseInput('[{"event":"A", "other":{"k":1,"k":2}}]'),/Duplicate field/);
+  assert.throws(()=>parseInput('[{"event":"A",}]'),SyntaxError);
+});
+test('all mandatory fields belong to the record itself',()=>{
+  for (const k of Object.keys(capture)) {
+    const event=Object.assign(Object.create({[k]:capture[k]}),capture,{other:1});
+    delete event[k];
+    assert.throws(()=>replay([event]),/invalid fields/);
+  }
+});
+test('all 720 callback orders resolve a mixed dispute and preserve isolated payments',()=>{
+  const events=[capture,{...capture,event:'2'},refund('A',300),refund('B',250),
+    {...capture,payment:'Q',amount:401},{...capture,merchant:'B'}];
+  const expected=JSON.stringify(replay(events));
+  let n=0;
+  for (const order of permutations(events)) {
+    assert.equal(JSON.stringify(replay(order)),expected);
+    n++;
+  }
+  assert.equal(n,720);
+  assert.deepEqual(replay(events).payments.map(p=>p.status),['HOLD','HOLD','READY']);
+  assert.deepEqual(replay(events).totals,[{merchant:'B',currency:'USD',net:'500'}]);
+});
+test('mixed parent, retry, missing-capture and currency outcomes are independent of arrival order',()=>{
+  const events=[capture,refund('A',280),refund('B',260),{...refund('C1',5),parent:'C2'},
+                {...capture,event:'9'}, {...capture,event:'x',operation:'X',currency:'EUR'}];
+  const expected=JSON.stringify(replay(events));
+  let n=0;
+  for (const order of permutations(events)) {
+    assert.equal(JSON.stringify(replay(order)),expected);
+    n++;
+  }
+  assert.equal(n,720);
+  assert.equal(one(...events).status,'HOLD');
+  assert.deepEqual(one(...events).evidence.map(r=>r.rule),['retry','currency','missing']);
+  assert.deepEqual(pick(one(...events.slice(0,-1)),'overdraw').witness,['A','B']);
+  assert.equal(one(...events.slice(0,-1)).status,'HOLD');
+});
 test('cut at two refunds, then replay after the capture',()=>{
   const early=replay(batch.slice(0,2));
   assert.deepEqual(early.totals,[]);
@@ -123,4 +175,78 @@ test('a complete batch replay preserves balances and dispute status',()=>{
   assert.deepEqual(twice.totals,r.totals);
   assert.deepEqual(twice.payments.map(p=>p.status),r.payments.map(p=>p.status));
   assert.deepEqual(replay([...batch].reverse()),r);
+});
+
+import {compareCuts,withReceipts} from '../src/changes.mjs';
+
+test('a single late refund removes the entire earlier payment from ready totals',()=>{
+  const d=withReceipts(compareCuts(batch,9,10));
+  assert.deepEqual(d.totalChanges,[{merchant:'elm',currency:'USD',delta:'-2280'}]);
+  assert.deepEqual(d.changes,[{merchant:'elm',payment:'T22',
+    before:{status:'READY',currency:'USD',net:'2280',rules:['post']},
+    after:{status:'HOLD',currency:'USD',net:null,rules:['overdraw']}}]);
+  assert.deepEqual(Object.keys(d.references),['overdraw','post']);
+  assert.equal(d.references.overdraw.query,'overdraw partial');
+  assert.equal(d.references.post.path,'evidence/post.receipt.json');
+  assert.ok(!JSON.stringify(d).includes('"operation"'));
+});
+
+test('a different payment can invalidate a prior candidate via event reuse',()=>{
+  const events=[capture,{...capture,merchant:'B'},{...capture,payment:'Q'}];
+  const d=compareCuts(events,2,3);
+  assert.deepEqual(d.changes.map(c=>[c.payment,c.before?.status,c.after.status]),
+                   [['P','READY','HOLD'],['Q',undefined,'HOLD']]);
+  assert.deepEqual(d.totalChanges,[{merchant:'A',currency:'USD',delta:'-500'}]);
+  assert.deepEqual(d.changes[0].after.rules,['collision']);
+});
+
+test('all 153 pairs of fixture cuts reproduce independent changes to total balances',()=>{
+  const balances=events=>Object.fromEntries(replay(events).totals.map(x=>[x.merchant+'/'+x.currency,BigInt(x.net)]));
+  let n=0;
+  for (let end=0;end<=batch.length;end++) for (let start=0;start<=end;start++) {
+    const a=balances(batch.slice(0,start)), b=balances(batch.slice(0,end));
+    const delta=compareCuts(batch,start,end);
+    const actual=Object.fromEntries(delta.totalChanges.map(x=>[x.merchant+'/'+x.currency,BigInt(x.delta)]));
+    for (const k of new Set([...Object.keys(a),...Object.keys(b),...Object.keys(actual)]))
+      assert.equal((a[k]??0n)+(actual[k]??0n),b[k]??0n);
+    if (start===end) assert.deepEqual(delta.changes,[]);
+    n++;
+  }
+  assert.equal(n,153);
+  assert.deepEqual(Object.keys(withReceipts(compareCuts(batch,0,16)).references),
+                   ['collision','currency','missing','overdraw','post','retry']);
+});
+
+test('retry-only changes are visible without moving the ready total',()=>{
+  const d=compareCuts(batch,3,4);
+  assert.equal(d.changes.length,1);
+  assert.deepEqual(d.changes[0].after.rules,['post','retry']);
+  assert.deepEqual(d.totalChanges,[]);
+  assert.deepEqual(compareCuts(batch,4,5).changes,[]);
+});
+
+test('large changes stay exact and currencies never cancel one another',()=>{
+  const x={...capture,amount:Number.MAX_SAFE_INTEGER};
+  const y={...x,payment:'Q',event:'2'};
+  const z={...x,payment:'R',event:'3',currency:'EUR'};
+  assert.deepEqual(compareCuts([x,y,z],0,3).totalChanges,[
+    {merchant:'A',currency:'EUR',delta:'9007199254740991'},
+    {merchant:'A',currency:'USD',delta:'18014398509481982'}]);
+  for (const cuts of [[0,4],[2,1],[-1,1],[0,0.5],[NaN,1]]) assert.throws(()=>compareCuts([x,y,z],...cuts));
+});
+
+test('changed evidence fails before a report can be emitted',()=>{
+  const d=compareCuts(batch,9,10);
+  for (const target of ['overdraw.receipt.json','post.cite.json','manifest.json','skills.v5']) {
+    const load=file=>{
+      const raw=readFileSync(new URL('../evidence/'+file,import.meta.url));
+      if (file!==target) return raw;
+      if (file==='skills.v5' || file.endsWith('.receipt.json')) return Buffer.concat([raw,Buffer.from(' ')]);
+      const x=JSON.parse(raw);
+      if (file==='manifest.json') x.cards.overdraw.query='other';
+      else x.pack.stateRoot='different';
+      return Buffer.from(JSON.stringify(x));
+    };
+    assert.throws(()=>withReceipts(d,load),/mismatch/);
+  }
 });

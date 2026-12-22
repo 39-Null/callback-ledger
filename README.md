@@ -29,6 +29,18 @@ The first two messages are refunds without their capture. At the second cut the 
 
 Amounts are in minor units. A withheld amount is `null`. Zero means a valid payment was fully refunded. Replaying a snapshot replaces its earlier result.
 
+## Compare two snapshots
+
+```sh
+node src/changes.mjs samples/relay.json 9 10
+```
+
+At nine deliveries, T22 is READY with 2,280 USD minor units. Delivery ten adds a refund of 250. That puts capture C2 over its limit, so the entire 2,280 leaves the ready total. The JSON shows which decision changed, the net change for each affected merchant and currency, and the two relevant rule receipts. Use the `post` receipt to inspect the earlier rule and `overdraw` for the hold.
+
+Both numbers count deliveries from the start of the same ordered batch. To compare the first two refunds with the later capture, try `2 5`. A shared event ID can invalidate a payment outside the newly arrived rows, so the tool recomputes both snapshots. Changes concern status, currency, net amount or the set of applicable rules. More copies of an already detected retry can leave all four unchanged. Totals omit zero changes. A delta describes the difference between snapshots and must never be applied as a payment instruction.
+
+The report omits individual callback payloads. It still contains merchant IDs, payment IDs and amounts. Keep it local. Before emitting JSON the command checks the pack digest and cross-checks the referenced bundles and citations against the local manifest. Use the published pin below and run the full verifier for independent replay.
+
 ## Verify the knowledge pack
 
 Install the locked CLI, Box and MCP dependencies once. No account, model, API key or hosted service is needed. The verification runs offline after installation.
@@ -81,7 +93,7 @@ Run `node src/reconcile.mjs FILE` for a machine-readable decision report, or use
 | `currency` | Three uppercase ASCII letters. The caller supplies the appropriate unit convention |
 | `parent` | Required only on refunds. Identifies the capture operation in this payment |
 
-Unknown fields and malformed records stop the entire replay. A merchant-scoped event ID must map to a single payment, operation and payload. Within one payment the same operation may be delivered under several event IDs, but its kind, amount, currency and parent must agree. Identity conflicts take precedence because no canonical sequence exists. Currency conflicts and excess refunds take precedence over missing parents. Only READY payments contribute to per-merchant, per-currency totals.
+The parser rejects repeated field names in a single record, including names written with JSON escapes and repeated values that happen to agree. Identical callbacks in separate records still follow the retry rules. Unknown fields and malformed records stop the entire replay. A merchant-scoped event ID must map to a single payment, operation and payload. Within one payment the same operation may be delivered under several event IDs, but its kind, amount, currency and parent must agree. Identity conflicts take precedence because no canonical sequence exists. Currency conflicts and excess refunds take precedence over missing parents. Only READY payments contribute to per-merchant, per-currency totals.
 
 For each overdraw, sort refunds by descending amount with operation ID as a stable tie-breaker. The first prefix above the capture amount uses the fewest possible refunds. Any shorter subset sums to at most the corresponding earlier prefix. The tests compare this result with exhaustive subset search on 100 payments and replay all 120 orderings of the first five deliveries.
 

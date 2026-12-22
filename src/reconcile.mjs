@@ -7,11 +7,27 @@ import {pathToFileURL} from 'node:url';
 
 export function parseInput(raw) {
   // Inspect the original numeric token before JS silently rounds tiny fractions.
-  return JSON.parse(raw,(name,value,context)=>{
+  const parsed=JSON.parse(raw,(name,value,context)=>{
     if (name==='amount' && !/^[1-9][0-9]*$/.test(context?.source??''))
       throw new Error('Expected a positive integer amount in minor units');
     return value;
   });
+  // JSON.parse keeps the last occurrence of an object field. A single callback
+  // cannot legitimately state two amounts or two identities. After validating
+  // the syntax, scan complete strings and object boundaries, taking escaped
+  // spellings into account. A colon identifies a key, never a string value.
+  const scopes=[];
+  for (const m of raw.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?|[{}]/g)) {
+    if (m[0]==='{') scopes.push(new Set());
+    else if (m[0]==='}') scopes.pop();
+    else if (m[1]) {
+      const name=JSON.parse(m[0].slice(0,-m[1].length));
+      const fields=scopes.at(-1);
+      if (fields.has(name)) throw new Error('Duplicate field in callback');
+      fields.add(name);
+    }
+  }
+  return parsed;
 }
 
 const key = (...fields) => JSON.stringify(fields);
@@ -30,6 +46,7 @@ function validate(e,i) {
   if (!['capture','refund'].includes(e.kind)) fail('kind');
   const ids=['merchant','payment','event','operation'];
   if (e.kind==='refund') ids.push('parent');
+  if (![...ids,'kind','amount','currency'].every(k=>Object.hasOwn(e,k))) fail('fields');
   for (const field of ids) {
     if (typeof e[field]!=='string' || !/^[A-Za-z0-9_.-]{1,64}$/.test(e[field])) fail(field);
   }
