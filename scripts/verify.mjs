@@ -3,6 +3,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import {root,workspace,read,save,queries,digest} from './tools.mjs';
 import {replay} from '../src/reconcile.mjs';
+import {explainInterruptions} from '../src/interruptions.mjs';
 import {explainTimeline} from '../src/timeline.mjs';
 
 const {home,cli,search}=workspace();
@@ -32,6 +33,16 @@ assert.deepEqual(trail.windows.map(w=>[w.from,w.status]), [
   [1,'READY'],[2,'PENDING'],[3,'READY'],[4,'READY'],[5,'HOLD']
 ]);
 assert.deepEqual(Object.keys(trail.references),['collision','missing','post','retry']);
+
+const history=explainInterruptions(read(path.join(root,'samples/gap.json')),
+                                    name=>readFileSync(source(name)));
+assert.deepEqual([history.affected,history.restored,history.open],[1,1,1]);
+assert.deepEqual(Object.keys(history.references),['collision','missing','post']);
+assert.deepEqual(history.pack,trail.pack);
+for (const [id,ref] of Object.entries(history.references)) {
+  assert.deepEqual(ref,trail.references[id]);
+}
+console.log('PASS two interruptions with three rule references');
 
 for (const [id,card] of Object.entries(manifest.cards)) {
   if (trail.references[id]) {

@@ -41,6 +41,28 @@ Both numbers count deliveries from the start of the same ordered batch. To compa
 
 The report omits individual callback payloads. It still contains merchant IDs, payment IDs and amounts. Keep it local. Before emitting JSON the command checks the pack digest and cross-checks the referenced bundles and citations against the local manifest. Use the published pin below and run the full verifier for independent replay.
 
+## Which payments lost readiness?
+
+A reviewer may have an entire batch and no payment ID to investigate. Run one scan to find **every payment that was READY and later became PENDING or HOLD**.
+
+```sh
+node src/interruptions.mjs samples/gap.json
+node src/interruptions.mjs samples/relay.json
+```
+
+The first example has two payments. Only one lost readiness. Find it by looking at delivery 1 in the original file. A refund put the payment on pause at delivery 2. The missing capture arrived at 3, restoring readiness. A shared event ID put the same payment on hold at 5. The other claimant was never ready, so it has no interruption to report.
+
+| First seen | Pause starts | Ready again | Rule to inspect |
+| ---: | ---: | ---: | --- |
+| 1 | 2 | 3 | `references.missing` |
+| 1 | 5 | Still on hold | `references.collision` |
+
+Positions count **all** deliveries starting at one. In this example `unavailable` is 2 because the affected payment was unavailable after deliveries 2 and 5. An episode keeps a list of changes to the status or reasons during that pause. An open episode has `resumedAt: null`. Use `firstSeen` to locate the payment locally and `references` to look up the corresponding Knolo queries and receipts. The report omits IDs, amounts and currencies. Positions and causes may still be sensitive.
+
+For the second example, three payments lost readiness and none recovered. To see all unresolved cases, including payments that were never ready, use `node src/reconcile.mjs samples/relay.json`.
+
+The scan groups validated deliveries by payment while tracking event ownership across each merchant. An identity conflict permanently blocks both claimants. A blocked payment can still claim new events. The scan keeps tracking those IDs and processes each payment's own timeline only once. The tests compare the report with full snapshot replay at every cut for all 5,040 orders of seven deliveries.
+
 ## Find a gap that a comparison misses
 
 Suppose the net amount at the end of a shift is unchanged. Was the payment continuously ready? Try the five synthetic deliveries in [gap.json](samples/gap.json).
