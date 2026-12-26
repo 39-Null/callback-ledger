@@ -2,7 +2,7 @@
 
 **A payment can look solvent while one capture has been refunded too far.** The supplied batch shows how it happens. Payment `elm/T22` has captures of 500 and 2,200 minor units. Its three refunds total 670. A payment-level check would accept the remaining 2,030. All three refunds target the first capture.
 
-The replay tool places that payment on hold and identifies just two callbacks that establish the breach. R2 and R3 total 540. Neither refund alone exceeds 500. An agent can retrieve the governing rule and replay its Knolo receipt offline.
+The replay tool places that payment on hold and identifies two refunds that together exceed their capture. R2 and R3 total 540. Neither refund alone exceeds 500. An agent can retrieve the governing rule and replay its Knolo receipt offline.
 
 ## Run the example
 
@@ -28,6 +28,28 @@ The first two messages are refunds without their capture. At the second cut the 
 | elm/T47 | HOLD | One payment includes EUR and USD |
 
 Amounts are in minor units. A withheld amount is `null`. Zero means a valid payment was fully refunded. Replaying a snapshot replaces its earlier result.
+
+## Hand unresolved cases to a second reviewer
+
+A reviewer looking only for interruptions misses T37. That payment has never been ready. To cover **every payment currently on hold or pending**, create a local handoff and check it against the same ordered batch. Use a UTF-8 shell for redirection.
+
+```sh
+node src/review.mjs samples/relay.json > review.json
+node src/review.mjs samples/relay.json --check review.json
+```
+
+The check returns `{"checked":4,"isolated":3,"wholeBatch":1}`. Row numbers start at one. The receiving agent can locate each case by its first delivery and retrieve the rule via `references[rule]`.
+
+| First seen | Primary rule | Rows to inspect | Verification |
+| ---: | --- | --- | --- |
+| 6 | overdraw | 6, 9, 10 | One capture and the two refunds exceeding it |
+| 11 | collision | 11, 12 | The same operation has two amounts |
+| 13 | missing | 13 | Search the whole batch for the missing capture |
+| 14 | currency | 14, 15 | One payment has two currencies |
+
+The checker rebuilds the report and its Knolo references locally, then replays each `rows` witness on its own. Each uses the fewest deliveries for the selected rule. Conflicting identity takes priority, followed by mixed currency, overdraw and missing capture. Among overdrawn captures the shortest witness wins. A `batch` case contains only a lead. A refund by itself cannot establish that its parent is absent.
+
+Only delivery positions, case classifications, counts and fixed rule references leave the replay stage. Keep reports local since positions can still be sensitive. A successful check means the same findings and references were reproduced. Other input fields can change without affecting them. For independent verification of rule retrieval see [Verify the knowledge pack](#verify-the-knowledge-pack).
 
 ## Compare two snapshots
 

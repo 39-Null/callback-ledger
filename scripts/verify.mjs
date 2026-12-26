@@ -2,6 +2,7 @@ import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {root,workspace,read,save,queries,digest} from './tools.mjs';
+import {checkReview,explainReview} from '../src/review.mjs';
 import {replay} from '../src/reconcile.mjs';
 import {explainInterruptions} from '../src/interruptions.mjs';
 import {explainTimeline} from '../src/timeline.mjs';
@@ -44,6 +45,13 @@ for (const [id,ref] of Object.entries(history.references)) {
 }
 console.log('PASS two interruptions with three rule references');
 
+const relay=read(path.join(root,'samples/relay.json'));
+const loader=name=>readFileSync(source(name));
+const handoff=explainReview(relay,loader);
+assert.deepEqual(handoff.pack,trail.pack);
+assert.deepEqual(Object.keys(handoff.references),['collision','currency','missing','overdraw']);
+assert.deepEqual(checkReview(relay,handoff,loader),{checked:4,isolated:3,wholeBatch:1});
+console.log('PASS three isolated witnesses and one whole-batch review');
 for (const [id,card] of Object.entries(manifest.cards)) {
   if (trail.references[id]) {
     assert.equal(trail.references[id].receiptId,card.receiptId);
