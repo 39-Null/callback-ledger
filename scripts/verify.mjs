@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {root,workspace,read,save,queries,digest} from './tools.mjs';
 import {checkReview,explainReview} from '../src/review.mjs';
 import {replay} from '../src/reconcile.mjs';
+import {explainExports} from '../src/difference.mjs';
 import {explainInterruptions} from '../src/interruptions.mjs';
 import {sendSnapshot,receiveSnapshot} from './snapshot.mjs';
 import {send,receive} from './transfer.mjs';
@@ -87,6 +88,22 @@ for (const [id,card] of Object.entries(manifest.cards)) {
   assert.equal(cite.pack.stateRoot,manifest.stateRoot);
   console.log('PASS',id,card.receiptId,hit.objectId);
 }
+
+// A corrected event releases two payments, including one with no row edits.
+// The live checks above cover every receipt cited by this local report.
+const diff=explainExports(read(path.join(root,'samples/gap.json')),
+                          read(path.join(root,'samples/resolved.json')),loader);
+assert.deepEqual(diff.pack,trail.pack);
+assert.deepEqual(diff.changes.map(c=>[c.payment,c.removed,c.added,c.after.net]),[
+  ['T80',[],[],'900'],['T91',[5],[1],'60']
+]);
+assert.deepEqual(diff.totalChanges,[{merchant:'oak',currency:'EUR',delta:'960'}]);
+assert.deepEqual(Object.keys(diff.references),['collision','post','retry']);
+for (const [rule,ref] of Object.entries(diff.references)) {
+  assert.deepEqual(ref,{path:'evidence/'+rule+'.receipt.json',...manifest.cards[rule]});
+  assert.equal(live[rule].hits[0].objectId,read(source(rule+'.receipt.json')).receipt.queryResult.hits[0].objectId);
+}
+console.log('PASS two restored payments, three live rule references, EUR +960 minor units');
 
 // Only this published image and the redacted receipts in its pinned manifest
 // are transferable. A locally rebuilt image has its own receipt history.

@@ -52,6 +52,23 @@ For example, row 4 is the first delivery for that payment in the sorted file. It
 
 The two commands accept distinct formats. The snapshot digest detects missing or changed rows when comparing against a trusted envelope. Anyone able to replace the envelope could recompute a digest. It provides no sender authentication. Even a digest can permit guesses about a known batch. Keep both files local and use only synthetic inputs for demos.
 
+## Explain a difference between exports
+
+Use `node src/difference.mjs BEFORE AFTER` on two normalized arrays stored on the same machine. One path can be `-` for standard input. Keep the report local. It includes IDs and amounts. The installed tool reads the two files and the local rule evidence without sending callback data to MCP.
+
+| Field | Meaning |
+| --- | --- |
+| `matched` | Number of exact copies common to both exports, ignoring field order and delivery order. |
+| `removed` and `added` | Unmatched one-based positions in BEFORE and AFTER respectively. The earliest identical copies pair first. An edited record appears on both lists, potentially under different payments. |
+| `shared` | Merchant events claimed by multiple payments on at least one side whose claimant set changed. One local row per payment identifies each claimant. |
+| `changes` | Payments with unmatched rows or a changed shared event. Either status summary can be null when the payment is absent. A retry can change row counts while leaving the net unchanged. |
+| `totalChanges` | Nonzero differences in READY totals, after minus before, in minor units as decimal strings. Each merchant and currency stays separate. |
+| `references` | One published receipt per distinct rule in the affected summaries, including the rules for resolved holds. |
+
+For the supplied `gap.json` and `resolved.json`, inspect `shared[0]` first, then follow event `d` into both entries of `changes`. The same delivery can appear in both exports while the other claimant changes. Replaying both complete exports catches that indirect effect. Reversing the inputs makes the EUR change −960.
+
+The comparison assumes neither source is authoritative. It reports unmatched copies without guessing which side made a correction. Review a discrepancy with the source system before taking action. A receipt confirms which rule was retrieved. It cannot establish that either export is complete or truthful.
+
 ## Compare two snapshots
 
 ```sh

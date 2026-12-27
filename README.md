@@ -64,6 +64,18 @@ node scripts/snapshot.mjs send samples/relay.json | node scripts/snapshot.mjs re
 
 The receiver checks every normalized callback and its multiplicity, then verifies the four rule proofs. Read `cases` in **the receiver's row numbers**. The overdraw now points to rows 6, 7 and 10. Editing the amount on the first sorted row fails the check even though that payment is ready. [How the snapshot comparison works](GUIDE.md#match-reordered-exports)
 
+### When an untouched payment changes status
+
+An agent comparing two exports finds one changed event ID. Why did **two** payments become ready? Run this offline with Node alone.
+
+```sh
+node src/difference.mjs samples/gap.json samples/resolved.json
+```
+
+Four of five deliveries match. T91 used to share event `d` with T80. Compare the old rows 4 and 5 with the new rows 4 and 1. T91 now uses `e`. T80 has no row edits, yet its 900 minor units become available alongside 60 from T91. The EUR total increases by 960.
+
+The report links the collision, retry and posting rules to their Knolo receipts. Run `npm run verify` after installation to replay those references. [Read the local report](GUIDE.md#explain-a-difference-between-exports) before sharing any output.
+
 ## Verify the knowledge pack
 
 Install the locked CLI, Box and MCP dependencies once. No account, model, API key or hosted service is needed. The verification runs offline after installation.
