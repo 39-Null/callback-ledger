@@ -33,7 +33,7 @@ export function workspace() {
     return res.stdout.trim();
   };
   const cli=(...args)=>run('cli',...args);
-  async function search(config) {
+  async function search(config,names=Object.keys(queries)) {
     const proc = spawn(process.execPath,[binary('mcp'),'--config',config],{
       env,cwd:home,windowsHide:true,stdio:['pipe','pipe','inherit']
     });
@@ -59,7 +59,9 @@ export function workspace() {
                   clientInfo:{name:'callback-ledger',version:'1.0.0'}});
       write({method:'notifications/initialized'});
       const results={};
-      for (const [rule,query] of Object.entries(queries)) {
+      for (const rule of names) {
+        assert.ok(Object.hasOwn(queries,rule));
+        const query=queries[rule];
         const answer=await call('tools/call',{name:'knolo_search',arguments:{query,limit:1}});
         const record=answer.structuredContent || JSON.parse(answer.content[0].text);
         assert.ok(JSON.stringify(record).includes('skills/'+rule+'/SKILL.md') ||

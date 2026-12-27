@@ -5,6 +5,7 @@ import {root,workspace,read,save,queries,digest} from './tools.mjs';
 import {checkReview,explainReview} from '../src/review.mjs';
 import {replay} from '../src/reconcile.mjs';
 import {explainInterruptions} from '../src/interruptions.mjs';
+import {send,receive} from './transfer.mjs';
 import {explainTimeline} from '../src/timeline.mjs';
 
 const {home,cli,search}=workspace();
@@ -84,6 +85,18 @@ for (const [id,card] of Object.entries(manifest.cards)) {
   assert.equal(cite.pack.byteSha256,manifest.sha256);
   assert.equal(cite.pack.stateRoot,manifest.stateRoot);
   console.log('PASS',id,card.receiptId,hit.objectId);
+}
+
+// Only this published image and the redacted receipts in its pinned manifest
+// are transferable. A locally rebuilt image has its own receipt history.
+if (folder==='evidence') {
+  const relayProof=await receive(relay,send(relay));
+  assert.deepEqual([relayProof.checked,relayProof.isolated,relayProof.wholeBatch],[4,3,1]);
+  assert.deepEqual(relayProof.proofs.map(p=>p.rule),Object.keys(handoff.references));
+  const gap=read(path.join(root,'samples/gap.json'));
+  const shared=await receive(gap,send(gap));
+  assert.deepEqual(shared.proofs.map(p=>[p.rule,p.cases]),[['collision',2]]);
+  console.log('PASS four portable proofs and one shared collision proof for two cases');
 }
 
 // Test rejection with disposable copies. Neither changed file is published.
