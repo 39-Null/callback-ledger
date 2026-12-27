@@ -5,6 +5,7 @@ import {root,workspace,read,save,queries,digest} from './tools.mjs';
 import {checkReview,explainReview} from '../src/review.mjs';
 import {replay} from '../src/reconcile.mjs';
 import {explainInterruptions} from '../src/interruptions.mjs';
+import {sendSnapshot,receiveSnapshot} from './snapshot.mjs';
 import {send,receive} from './transfer.mjs';
 import {explainTimeline} from '../src/timeline.mjs';
 
@@ -93,6 +94,14 @@ if (folder==='evidence') {
   const relayProof=await receive(relay,send(relay));
   assert.deepEqual([relayProof.checked,relayProof.isolated,relayProof.wholeBatch],[4,3,1]);
   assert.deepEqual(relayProof.proofs.map(p=>p.rule),Object.keys(handoff.references));
+  const sorted=read(path.join(root,'samples/relay-sorted.json'));
+  const local=await receiveSnapshot(sorted,sendSnapshot(relay));
+  assert.deepEqual(local.proofs,relayProof.proofs);
+  assert.deepEqual([local.checked,local.isolated,local.wholeBatch],[4,3,1]);
+  assert.deepEqual(local.cases.map(c=>[c.firstSeen,c.rule,c.rows]),[
+    [2,'missing',[2]],[4,'overdraw',[6,7,10]],[8,'currency',[8,9]],[14,'collision',[14,15]]
+  ]);
+  console.log('PASS reordered export with four live proofs and local row numbers');
   const gap=read(path.join(root,'samples/gap.json'));
   const shared=await receive(gap,send(gap));
   assert.deepEqual(shared.proofs.map(p=>[p.rule,p.cases]),[['collision',2]]);

@@ -24,6 +24,34 @@ The checker rebuilds the report and its Knolo references locally, then replays e
 
 In a standalone review, only delivery positions, case classifications, counts and fixed rule references leave the replay stage. Keep reports local since positions can still be sensitive. A successful check means the same findings and references were reproduced. Other input fields can change without affecting them. For independent verification of rule retrieval see [Verify the knowledge pack](README.md#verify-the-knowledge-pack).
 
+## Match reordered exports
+
+Use `scripts/snapshot.mjs` when two reviewers have the same complete deliveries in different orders. Keep the original arrival order for timelines and interruption analysis. The snapshot command discards chronology.
+
+```sh
+node scripts/snapshot.mjs send samples/relay.json > handoff.json
+node scripts/snapshot.mjs receive samples/relay-sorted.json handoff.json
+```
+
+A receiver needs its own export, the trusted scripts and locked dependencies. It can work offline with no local rule cards or receipts. It verifies the image, replays the canonical review and checks each required rule through Knolo. The returned `cases` identify positions in its own export, starting at one.
+
+| First local row of the payment | Rule | Local rows | Interpretation |
+| ---: | --- | --- | --- |
+| 2 | missing | 2 | Only the full export can establish absence |
+| 4 | overdraw | 6, 7, 10 | Two refunds exceed the capture |
+| 8 | currency | 8, 9 | The two currencies conflict |
+| 14 | collision | 14, 15 | The operation has two amounts |
+
+For example, row 4 is the first delivery for that payment in the sorted file. It need not be part of the smallest witness. Equally good witnesses are selected in canonical order, then translated back. Repeated identical deliveries map to successive local occurrences.
+
+### Snapshot encoding
+
+1. Validate every callback with the same schema as reconciliation. Encode each as a compact JSON array in this order — `merchant, payment, operation, kind, parent, currency, amount, event`. Use JSON null for the absent capture parent.
+2. Sort the tuple strings in ascending UTF-16 code unit order. Fields use the restricted ASCII alphabet in the input rules. Keep every copy. Hash the UTF-8 bytes of `callback-snapshot/v1`, one LF, and the tuple strings joined by LF. The empty list ends after the first LF.
+3. Send the format, the lowercase SHA-256 hex digest and the ordinary review packet for that canonical order. Positions inside the nested packet refer to canonical order. Use the outer receiver's output to find rows locally.
+
+The two commands accept distinct formats. The snapshot digest detects missing or changed rows when comparing against a trusted envelope. Anyone able to replace the envelope could recompute a digest. It provides no sender authentication. Even a digest can permit guesses about a known batch. Keep both files local and use only synthetic inputs for demos.
+
 ## Compare two snapshots
 
 ```sh

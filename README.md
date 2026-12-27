@@ -54,6 +54,16 @@ A successful check reproduces the decisions, relevant positions and rule retriev
 
 [Field guide](GUIDE.md) · [Review individual rows](GUIDE.md#hand-unresolved-cases-to-a-second-reviewer) · [Compare snapshots](GUIDE.md#compare-two-snapshots) · [Find interruptions](GUIDE.md#which-payments-lost-readiness) · [Input rules](GUIDE.md#adapt-the-fixture)
 
+### When exports have different row orders
+
+One agent exports arrival order. A second sorts by amount. For a complete snapshot, use the same installed tools with this command.
+
+```sh
+node scripts/snapshot.mjs send samples/relay.json | node scripts/snapshot.mjs receive samples/relay-sorted.json -
+```
+
+The receiver checks every normalized callback and its multiplicity, then verifies the four rule proofs. Read `cases` in **the receiver's row numbers**. The overdraw now points to rows 6, 7 and 10. Editing the amount on the first sorted row fails the check even though that payment is ready. [How the snapshot comparison works](GUIDE.md#match-reordered-exports)
+
 ## Verify the knowledge pack
 
 Install the locked CLI, Box and MCP dependencies once. No account, model, API key or hosted service is needed. The verification runs offline after installation.
