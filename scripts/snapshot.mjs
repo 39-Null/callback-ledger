@@ -34,6 +34,10 @@ function index(batch) {
   return {batchSha256,canonical,translate};
 }
 
+export function snapshotDigest(batch) {
+  return index(batch).batchSha256;
+}
+
 export function sendSnapshot(batch,load) {
   const {batchSha256,canonical}=index(batch);
   return {format,batchSha256,packet:send(canonical,load)};

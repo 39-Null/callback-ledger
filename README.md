@@ -76,6 +76,16 @@ Four of five deliveries match. T91 used to share event `d` with T80. Compare the
 
 The report links the collision, retry and posting rules to their Knolo receipts. Run `npm run verify` after installation to replay those references. [Read the local report](GUIDE.md#explain-a-difference-between-exports) before sharing any output.
 
+### Verify the change on another machine
+
+The second reviewer has both exports but may lack the evidence directory. After installing the locked dependencies, try a round trip.
+
+```sh
+node scripts/compare.mjs send samples/gap.json samples/resolved.json | node scripts/compare.mjs receive samples/gap.json samples/resolved.json -
+```
+
+Look for two affected payments in `local.changes` and three verified receipts in `proofs`. The sender includes one image and a single copy of each required receipt. Each reviewer can sort either export independently. Keep the receiver's detailed output local. [What crosses the boundary](GUIDE.md#verify-a-pair-of-exports)
+
 ## Verify the knowledge pack
 
 Install the locked CLI, Box and MCP dependencies once. No account, model, API key or hosted service is needed. The verification runs offline after installation.

@@ -69,6 +69,26 @@ For the supplied `gap.json` and `resolved.json`, inspect `shared[0]` first, then
 
 The comparison assumes neither source is authoritative. It reports unmatched copies without guessing which side made a correction. Review a discrepancy with the source system before taking action. A receipt confirms which rule was retrieved. It cannot establish that either export is complete or truthful.
 
+## Verify a pair of exports
+
+Suppose two teams have the same before and after exports. Their row orders differ. Send the rule evidence once and let the receiver reconstruct the changes against its own files. The receiver needs the trusted scripts and installed dependencies. It can work offline without the sender's rule directory.
+
+```sh
+node scripts/compare.mjs send samples/gap.json samples/resolved.json > comparison.json
+node scripts/compare.mjs receive samples/gap.json samples/resolved.json comparison.json
+```
+
+1. Keep the two exports local to each reviewer. Transfer only `comparison.json`. Use UTF-8. A single filename can be `-` for standard input.
+2. Check `proofs`. Collision applies to two payments before the correction. Posting applies to both afterward. Retry applies to T80. A payment counts once for each applicable rule even if it appears on both sides.
+3. Inspect `local.shared` and `local.changes` at the receiving end. For example, reverse both arrays on the receiver only. T91 now points to old row 1 and new row 5. T80 still has no edits. The total change remains +960 EUR minor units.
+4. Exchange the order of the two files on the receiving command alone. The command should fail. To review the inverse change, generate a fresh packet with the inputs reversed.
+
+The `callback-comparison/v1` packet carries the two ordered snapshot digests, affected payment count, per-rule counts, fixed references, manifest, image and required receipt bundles. It omits callback fields, local positions and amounts. Digests and counts can still reveal information about a known batch. Use synthetic data here. The detailed receiver result includes identifiers and amounts.
+
+The receiver checks both complete exports, including unchanged rows and repeated deliveries. It derives the rule set from all affected payment summaries on both sides. An unchanged multiset still requires image verification but no rule lookups. Use the [single snapshot review](GUIDE.md#match-reordered-exports) to inspect unresolved cases that remain unchanged.
+
+Knolo verifies each required rule through local MCP retrieval, receipt replay and citation. The comparison itself runs in the local scripts. Both reviewers are responsible for the origin and completeness of their files. This exchange provides no sender authentication.
+
 ## Compare two snapshots
 
 ```sh

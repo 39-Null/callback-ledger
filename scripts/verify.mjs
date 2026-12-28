@@ -7,6 +7,7 @@ import {replay} from '../src/reconcile.mjs';
 import {explainExports} from '../src/difference.mjs';
 import {explainInterruptions} from '../src/interruptions.mjs';
 import {sendSnapshot,receiveSnapshot} from './snapshot.mjs';
+import {sendComparison,receiveComparison} from './compare.mjs';
 import {send,receive} from './transfer.mjs';
 import {explainTimeline} from '../src/timeline.mjs';
 
@@ -120,6 +121,13 @@ if (folder==='evidence') {
   ]);
   console.log('PASS reordered export with four live proofs and local row numbers');
   const gap=read(path.join(root,'samples/gap.json'));
+  const fixed=read(path.join(root,'samples/resolved.json'));
+  const packet=sendComparison(gap,fixed);
+  const result=await receiveComparison(gap.toReversed(),fixed.toReversed(),packet);
+  assert.deepEqual(result.local,explainExports(gap.toReversed(),fixed.toReversed()));
+  assert.deepEqual(result.proofs.map(x=>[x.rule,x.cases]),[['collision',2],['post',2],['retry',1]]);
+  assert.deepEqual(result.local.changes.map(x=>[x.removed,x.added]),[[[],[]],[[1],[5]]]);
+  console.log('PASS offline comparison with three proofs and receiver positions');
   const shared=await receive(gap,send(gap));
   assert.deepEqual(shared.proofs.map(p=>[p.rule,p.cases]),[['collision',2]]);
   console.log('PASS four portable proofs and one shared collision proof for two cases');

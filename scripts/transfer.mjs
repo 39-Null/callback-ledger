@@ -16,15 +16,18 @@ function requireThat(ok,reason) {
   if (!ok) throw new Error(reason);
 }
 
-export function send(batch,load=shipped) {
+export function packetFor(kind,report,load=shipped) {
   const bytes=load('manifest.json');
   requireThat(digest(bytes)===pin,'Unexpected manifest');
-  const report=explainReview(batch,load);
   const bundles={};
   for (const rule of Object.keys(report.references))
     bundles[rule]=load(rule+'.receipt.json').toString('utf8');
-  const packet={format,manifest:bytes.toString('utf8'),image:load('skills.v5').toString('base64'),
+  return {format:kind,manifest:bytes.toString('utf8'),image:load('skills.v5').toString('base64'),
                 report,bundles};
+}
+
+export function send(batch,load=shipped) {
+  const packet=packetFor(format,explainReview(batch,load),load);
   // Also reject a sender whose files changed between the two reads.
   unpack(batch,packet);
   return packet;
@@ -32,16 +35,14 @@ export function send(batch,load=shipped) {
 
 // Validate the entire envelope before starting a child process. All names are
 // derived from the receiver's replay. Sender-supplied paths are never opened.
-export function unpack(batch,packet) {
+export function checkPacket(kind,packet,decisions,rules) {
   requireThat(equal(Object.keys(packet).sort(),['bundles','format','image','manifest','report']) &&
-              packet.format===format,'Unknown handoff');
+              packet.format===kind,'Unknown handoff');
   requireThat(typeof packet.manifest==='string' && digest(packet.manifest)===pin,'Unexpected manifest');
   const manifest=JSON.parse(packet.manifest);
   requireThat(typeof packet.image==='string','Invalid image');
   const image=Buffer.from(packet.image,'base64');
   requireThat(digest(image)===manifest.sha256 && image.toString('base64')===packet.image,'Invalid image');
-  const decisions=review(batch);
-  const rules=[...new Set(decisions.cases.map(c=>c.rule))].sort();
   requireThat(packet.bundles && !Array.isArray(packet.bundles) && typeof packet.bundles==='object' &&
               equal(Object.keys(packet.bundles).sort(),rules),'Wrong rule set');
   const references={},files=new Map([['manifest.json',packet.manifest],['skills.v5',image]]);
@@ -58,8 +59,14 @@ export function unpack(batch,packet) {
   return {rules,files,pack};
 }
 
-export async function receive(batch,packet) {
-  const {rules,files,pack}=unpack(batch,packet);
+export function unpack(batch,packet) {
+  const decisions=review(batch);
+  const rules=[...new Set(decisions.cases.map(c=>c.rule))].sort();
+  return checkPacket(format,packet,decisions,rules);
+}
+
+// Call only with the result of checkPacket and locally derived case counts.
+export async function replayEvidence({rules,files,pack},counts) {
   const {home,cli,search}=workspace();
   try {
     const image=join(home,'skills.v5');
@@ -73,8 +80,6 @@ export async function receive(batch,packet) {
       cli('mount','add','sha256:'+pack.sha256,'--path',image,'--policy',policy,
           '--config',config,'--id','skills','--agent','receiver','--audit-dir',audit);
       const live=await search(config,rules);
-      const counts=new Map();
-      for (const c of packet.report.cases) counts.set(c.rule,(counts.get(c.rule)??0)+1);
       for (const rule of rules) {
         const name=rule+'.receipt.json',file=join(home,name);
         const raw=files.get(name), {receipt}=JSON.parse(raw);
@@ -89,20 +94,28 @@ export async function receive(batch,packet) {
           hits[0].objectId===receipt.queryResult.hits[0].objectId &&
           hits[0].resultRoot===receipt.queryResult.resultRoot &&
           hits[0].stateRoot===pack.stateRoot,'Rule replay diverged');
-        // checkReview checks this freshly computed citation against the manifest.
+        // The caller checks this fresh citation against the manifest.
         files.set(rule+'.cite.json',JSON.stringify(cite));
         proofs.push({rule,cases:counts.get(rule),receiptId:receipt.receiptId,
                      objectId:hits[0].objectId,bundleSha256:cite.bundleSha256});
       }
     }
-    const checked=checkReview(batch,packet.report,name=>files.get(name));
-    return {...checked,pack,proofs};
+    return proofs;
   } finally {
     // Only the new job directory created by workspace(), never caller paths.
     const job=realpathSync(home);
     if (dirname(job)===realpathSync(join(root,'.tmp')) && /^job-[A-Za-z0-9]{6}$/.test(basename(job)))
       rmSync(job,{recursive:true,force:true,maxRetries:3});
   }
+}
+
+export async function receive(batch,packet) {
+  const evidence=unpack(batch,packet);
+  const counts=new Map();
+  for (const c of packet.report.cases) counts.set(c.rule,(counts.get(c.rule)??0)+1);
+  const proofs=await replayEvidence(evidence,counts);
+  const checked=checkReview(batch,packet.report,name=>evidence.files.get(name));
+  return {...checked,pack:evidence.pack,proofs};
 }
 
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
